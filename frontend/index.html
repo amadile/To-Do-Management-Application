@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>To-Do Management App</title>
+    <script
+      crossorigin
+      src="https://unpkg.com/react@18/umd/react.production.min.js"
+    ></script>
+    <script
+      crossorigin
+      src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"
+    ></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      .task-card {
+        transition: all 0.2s ease;
+      }
+      .task-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      }
+      .dragging {
+        opacity: 0.5;
+      }
+      .dark body {
+        background: #1a202c;
+      }
+      .dark .bg-white {
+        background: #2d3748 !important;
+        color: #e2e8f0;
+      }
+      .dark .text-gray-800 {
+        color: #e2e8f0 !important;
+      }
+      .dark .text-gray-700 {
+        color: #cbd5e0 !important;
+      }
+      .dark .text-gray-600 {
+        color: #a0aec0 !important;
+      }
+      .dark .text-gray-500 {
+        color: #718096 !important;
+      }
+      .dark .border-gray-300 {
+        border-color: #4a5568 !important;
+      }
+      .dark input,
+      .dark select,
+      .dark textarea {
+        background: #374151;
+        color: #e2e8f0;
+        border-color: #4a5568;
+      }
+      @keyframes slideIn {
+        from {
+          transform: translateX(100%);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+      .toast-enter {
+        animation: slideIn 0.3s ease-out;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useRef } = React,
+        API = "http://localhost:4000";
+      function useDebounce(v, d) {
+        const [val, setVal] = useState(v);
+        useEffect(() => {
+          const t = setTimeout(() => setVal(v), d);
+          return () => clearTimeout(t);
+        }, [v, d]);
+        return val;
+      }
+      function App() {
+        const [tasks, setTasks] = useState([]),
+          [stats, setStats] = useState(null),
+          [cats, setCats] = useState([]),
+          [filt, setFilt] = useState(() => {
+            const s = localStorage.getItem("filt");
+            return s
+              ? JSON.parse(s)
+              : {
+                  status: "all",
+                  priority: "all",
+                  category: "all",
+                  search: "",
+                  sort: "position",
+                };
+          }),
+          [modal, setModal] = useState(null),
+          [toast, setToast] = useState(null),
+          [loading, setLoading] = useState(!1),
+          [dark, setDark] = useState(
+            () => localStorage.getItem("dark") === "true"
+          ),
+          dragRef = useRef(null),
+          searchDeb = useDebounce(filt.search, 500);
+        useEffect(() => {
+          document.documentElement.classList.toggle("dark", dark);
+          localStorage.setItem("dark", dark);
+        }, [dark]);
+        useEffect(() => {
+          localStorage.setItem("filt", JSON.stringify(filt));
+        }, [filt]);
+        useEffect(() => {
+          fetchTasks();
+          fetchCats();
+          fetchStats();
+        }, [filt.status, filt.priority, filt.category, searchDeb, filt.sort]);
+        useEffect(() => {
+          const h = (e) => {
+            if (e.ctrlKey && e.key === "n") {
+              e.preventDefault();
+              setModal({ type: "create" });
+            }
+          };
+          document.addEventListener("keydown", h);
+          return () => document.removeEventListener("keydown", h);
+        }, []);
+        const showToast = (m, t = "info") => {
+            setToast({ m, t });
+            setTimeout(() => setToast(null), 3000);
+          },
+          fetchTasks = async () => {
+            setLoading(!0);
+            try {
+              const p = new URLSearchParams();
+              filt.status !== "all" && p.append("status", filt.status);
+              filt.priority !== "all" && p.append("priority", filt.priority);
+              filt.category !== "all" && p.append("category", filt.category);
+              searchDeb && p.append("q", searchDeb);
+              filt.sort && p.append("sort", filt.sort);
+              const r = await fetch(`${API}/tasks?${p}`);
+              if (!r.ok) throw Error("Failed");
+              const d = await r.json();
+              setTasks(d.data || d);
+            } catch (e) {
+              showToast(e.message, "error");
+            } finally {
+              setLoading(!1);
+            }
+          },
+          fetchCats = async () => {
+            try {
+              const r = await fetch(`${API}/categories`);
+              if (r.ok) setCats(await r.json());
+            } catch (e) {}
+          },
+          fetchStats = async () => {
+            try {
+              const r = await fetch(`${API}/stats`);
+              if (r.ok) setStats(await r.json());
+            } catch (e) {}
+          },
+          handleSubmit = async (d, isEdit) => {
+            try {
+              const o = {
+                  method: isEdit ? "PUT" : "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(d),
+                },
+                r = await fetch(
+                  `${API}/tasks${isEdit ? `/${modal.task.id}` : ""}`,
+                  o
+                );
+              if (!r.ok) {
+                const e = await r.json();
+                throw Error(e.error || "Failed");
+              }
+              showToast(`Task ${isEdit ? "updated" : "created"}!`, "success");
+              setModal(null);
+              fetchTasks();
+              fetchCats();
+              fetchStats();
+            } catch (e) {
+              showToast(e.message, "error");
+            }
+          },
+          handleDel = async (id) => {
+            if (!confirm("Delete?")) return;
+            try {
+              const r = await fetch(`${API}/tasks/${id}`, { method: "DELETE" });
+              if (!r.ok) throw Error("Failed");
+              showToast("Deleted!", "success");
+              fetchTasks();
+              fetchStats();
+            } catch (e) {
+              showToast(e.message, "error");
+            }
+          },
+          handleToggle = async (t) => {
+            try {
+              const r = await fetch(`${API}/tasks/${t.id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  status: t.status === "done" ? "todo" : "done",
+                }),
+              });
+              if (!r.ok) throw Error("Failed");
+              showToast("Updated!", "success");
+              fetchTasks();
+              fetchStats();
+            } catch (e) {
+              showToast(e.message, "error");
+            }
+          },
+          handleDrop = async (e, tgtId) => {
+            e.preventDefault();
+            const srcId = dragRef.current;
+            if (!srcId || srcId === tgtId) return;
+            const srcIdx = tasks.findIndex((t) => t.id === srcId),
+              tgtIdx = tasks.findIndex((t) => t.id === tgtId),
+              newT = [...tasks];
+            newT.splice(tgtIdx, 0, newT.splice(srcIdx, 1)[0]);
+            setTasks(newT);
+            try {
+              const r = await fetch(`${API}/tasks/reorder`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ids: newT.map((t) => t.id) }),
+              });
+              if (!r.ok) throw Error("Failed");
+              showToast("Reordered!", "success");
+            } catch (e) {
+              showToast(e.message, "error");
+              fetchTasks();
+            }
+            dragRef.current = null;
+          },
+          exportTasks = () => {
+            const str = JSON.stringify(tasks, null, 2),
+              blob = new Blob([str], { type: "application/json" }),
+              url = URL.createObjectURL(blob),
+              a = document.createElement("a");
+            a.href = url;
+            a.download = `tasks-${new Date().toISOString().split("T")[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("Exported!", "success");
+          },
+          importTasks = () => {
+            const inp = document.createElement("input");
+            inp.type = "file";
+            inp.accept = ".json";
+            inp.onchange = async (e) => {
+              const f = e.target.files[0];
+              if (!f) return;
+              const rdr = new FileReader();
+              rdr.onload = async (ev) => {
+                try {
+                  const imp = JSON.parse(ev.target.result);
+                  if (!Array.isArray(imp)) throw Error("Invalid");
+                  for (const t of imp) {
+                    await fetch(`${API}/tasks`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        title: t.title,
+                        description: t.description,
+                        priority: t.priority,
+                        category: t.category,
+                        dueDate: t.dueDate,
+                      }),
+                    });
+                  }
+                  showToast(`Imported ${imp.length}!`, "success");
+                  fetchTasks();
+                  fetchStats();
+                } catch (e) {
+                  showToast("Import failed: " + e.message, "error");
+                }
+              };
+              rdr.readAsText(f);
+            };
+            inp.click();
+          };
+        const pColors = {
+            high: "border-red-500",
+            medium: "border-yellow-500",
+            low: "border-green-500",
+          },
+          pBadges = {
+            high: "bg-red-100 text-red-800",
+            medium: "bg-yellow-100 text-yellow-800",
+            low: "bg-green-100 text-green-800",
+          };
+        return (
+          <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-8 px-4">
+            <div className="max-w-6xl mx-auto">
+              {toast && (
+                <div
+                  className={`toast-enter fixed top-4 right-4 ${
+                    toast.t === "error" ? "bg-red-500" : "bg-green-500"
+                  } text-white px-6 py-3 rounded-lg shadow-lg z-50`}
+                >
+                  {toast.m}
+                </div>
+              )}
+              {stats && (
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+                  {[
+                    { l: "Total", v: stats.total, c: "bg-blue-500" },
+                    { l: "Todo", v: stats.byStatus.todo, c: "bg-yellow-500" },
+                    { l: "Done", v: stats.byStatus.done, c: "bg-green-500" },
+                    { l: "High", v: stats.byPriority.high, c: "bg-red-500" },
+                    { l: "Overdue", v: stats.overdue, c: "bg-orange-500" },
+                  ].map((s) => (
+                    <div key={s.l} className="bg-white rounded-lg shadow p-4">
+                      <div className="text-2xl font-bold text-blue-600">
+                        {s.v}
+                      </div>
+                      <div className="text-sm text-gray-600">{s.l}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+                <div className="flex justify-between items-center mb-6">
+                  <h1 className="text-4xl font-bold text-gray-800">
+                    📝 To-Do Pro
+                  </h1>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setDark(!dark)}
+                      className="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300"
+                      title="Toggle Dark Mode"
+                    >
+                      {dark ? "☀️" : "🌙"}
+                    </button>
+                    <button
+                      onClick={exportTasks}
+                      className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
+                      title="Export"
+                    >
+                      📥
+                    </button>
+                    <button
+                      onClick={importTasks}
+                      className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
+                      title="Import"
+                    >
+                      📤
+                    </button>
+                    <button
+                      onClick={() => setModal({ type: "create" })}
+                      className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                      title="Ctrl+N"
+                    >
+                      + New
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Status
+                    </label>
+                    <select
+                      value={filt.status}
+                      onChange={(e) =>
+                        setFilt({ ...filt, status: e.target.value })
+                      }
+                      className="w-full px-3 py-2 border rounded-lg"
+                    >
+                      <option value="all">All</option>
+                      <option value="todo">Todo</option>
+                      <option value="done">Done</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Priority
+                    </label>
+                    <select
+                      value={filt.priority}
+                      onChange={(e) =>
+                        setFilt({ ...filt, priority: e.target.value })
+                      }
+                      className="w-full px-3 py-2 border rounded-lg"
+                    >
+                      <option value="all">All</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={filt.category}
+                      onChange={(e) =>
+                        setFilt({ ...filt, category: e.target.value })
+                      }
+                      className="w-full px-3 py-2 border rounded-lg"
+                    >
+                      <option value="all">All</option>
+                      {cats.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Sort
+                    </label>
+                    <select
+                      value={filt.sort}
+                      onChange={(e) =>
+                        setFilt({ ...filt, sort: e.target.value })
+                      }
+                      className="w-full px-3 py-2 border rounded-lg"
+                    >
+                      <option value="position">Position</option>
+                      <option value="title">Title</option>
+                      <option value="dueDate">Due Date</option>
+                      <option value="priority">Priority</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Search
+                    </label>
+                    <input
+                      value={filt.search}
+                      onChange={(e) =>
+                        setFilt({ ...filt, search: e.target.value })
+                      }
+                      className="w-full px-3 py-2 border rounded-lg"
+                      placeholder="Search tasks..."
+                    />
+                  </div>
+                </div>
+              </div>
+              {loading ? (
+                <div className="text-center py-8">
+                  <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900"></div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {tasks.length === 0 ? (
+                    <div className="bg-white rounded-lg p-8 text-center text-gray-500">
+                      No tasks found
+                    </div>
+                  ) : (
+                    tasks.map((t) => {
+                      const ov =
+                        t.dueDate &&
+                        new Date(t.dueDate) < new Date() &&
+                        t.status !== "done";
+                      return (
+                        <div
+                          key={t.id}
+                          draggable
+                          onDragStart={() => (dragRef.current = t.id)}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={(e) => handleDrop(e, t.id)}
+                          className={`task-card bg-white rounded-lg shadow-md p-4 border-l-4 ${
+                            pColors[t.priority]
+                          } cursor-move`}
+                        >
+                          <div className="flex justify-between items-start">
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2 mb-2">
+                                <h3
+                                  className={`text-lg font-semibold ${
+                                    t.status === "done"
+                                      ? "line-through text-gray-500"
+                                      : "text-gray-800"
+                                  }`}
+                                >
+                                  {t.title}
+                                </h3>
+                                <span
+                                  className={`text-xs px-2 py-1 rounded-full ${
+                                    pBadges[t.priority]
+                                  }`}
+                                >
+                                  {t.priority}
+                                </span>
+                                {t.category && (
+                                  <span className="text-xs px-2 py-1 rounded-full bg-blue-100 text-blue-800">
+                                    {t.category}
+                                  </span>
+                                )}
+                              </div>
+                              {t.description && (
+                                <p
+                                  className={`text-sm mb-2 ${
+                                    t.status === "done"
+                                      ? "text-gray-400"
+                                      : "text-gray-600"
+                                  }`}
+                                >
+                                  {t.description}
+                                </p>
+                              )}
+                              <div className="flex gap-3 text-xs text-gray-500">
+                                {t.dueDate && (
+                                  <span
+                                    className={
+                                      ov ? "text-red-600 font-bold" : ""
+                                    }
+                                  >
+                                    📅{" "}
+                                    {new Date(t.dueDate).toLocaleDateString()}
+                                    {ov && " (Overdue)"}
+                                  </span>
+                                )}
+                                <span>
+                                  Created:{" "}
+                                  {new Date(t.createdAt).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex gap-2 ml-4">
+                              <button
+                                onClick={() => handleToggle(t)}
+                                className={`px-3 py-1 rounded text-sm ${
+                                  t.status === "done"
+                                    ? "bg-gray-200"
+                                    : "bg-green-500 text-white"
+                                }`}
+                              >
+                                {t.status === "done" ? "↶" : "✓"}
+                              </button>
+                              <button
+                                onClick={() =>
+                                  setModal({ type: "edit", task: t })
+                                }
+                                className="px-3 py-1 bg-blue-500 text-white rounded text-sm"
+                              >
+                                ✎
+                              </button>
+                              <button
+                                onClick={() => handleDel(t.id)}
+                                className="px-3 py-1 bg-red-500 text-white rounded text-sm"
+                              >
+                                🗑
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+              {modal && (
+                <TaskModal
+                  task={modal.task}
+                  onClose={() => setModal(null)}
+                  onSubmit={handleSubmit}
+                />
+              )}
+            </div>
+          </div>
+        );
+      }
+      function TaskModal({ task, onClose, onSubmit }) {
+        const [form, setForm] = useState({
+            title: task?.title || "",
+            description: task?.description || "",
+            priority: task?.priority || "medium",
+            category: task?.category || "",
+            dueDate: task?.dueDate || "",
+          }),
+          handleSubmit2 = (e) => {
+            e.preventDefault();
+            if (!form.title.trim()) return;
+            onSubmit(form, !!task);
+          };
+        return (
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-40"
+            onClick={onClose}
+          >
+            <div
+              className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex justify-between items-center p-6 border-b">
+                <h2 className="text-2xl font-bold">
+                  {task ? "Edit" : "Create"} Task
+                </h2>
+                <button onClick={onClose} className="text-2xl">
+                  &times;
+                </button>
+              </div>
+              <form onSubmit={handleSubmit2} className="p-6 space-y-4">
+                <div>
+                  <label
+                    htmlFor="task-title"
+                    className="block text-sm font-medium mb-1"
+                  >
+                    Title *
+                  </label>
+                  <input
+                    id="task-title"
+                    value={form.title}
+                    onChange={(e) =>
+                      setForm({ ...form, title: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border rounded-lg"
+                    required
+                    autoFocus
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="task-desc"
+                    className="block text-sm font-medium mb-1"
+                  >
+                    Description
+                  </label>
+                  <textarea
+                    id="task-desc"
+                    value={form.description}
+                    onChange={(e) =>
+                      setForm({ ...form, description: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border rounded-lg"
+                    rows="3"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <label
+                      htmlFor="task-priority"
+                      className="block text-sm font-medium mb-1"
+                    >
+                      Priority
+                    </label>
+                    <select
+                      id="task-priority"
+                      value={form.priority}
+                      onChange={(e) =>
+                        setForm({ ...form, priority: e.target.value })
+                      }
+                      className="w-full px-4 py-2 border rounded-lg"
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="task-category"
+                      className="block text-sm font-medium mb-1"
+                    >
+                      Category
+                    </label>
+                    <input
+                      id="task-category"
+                      value={form.category}
+                      onChange={(e) =>
+                        setForm({ ...form, category: e.target.value })
+                      }
+                      className="w-full px-4 py-2 border rounded-lg"
+                      placeholder="e.g. Work"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="task-due"
+                      className="block text-sm font-medium mb-1"
+                    >
+                      Due Date
+                    </label>
+                    <input
+                      id="task-due"
+                      type="date"
+                      value={form.dueDate}
+                      onChange={(e) =>
+                        setForm({ ...form, dueDate: e.target.value })
+                      }
+                      className="w-full px-4 py-2 border rounded-lg"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-4">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-6 py-2 border rounded-lg"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2 bg-blue-600 text-white rounded-lg"
+                  >
+                    {task ? "Update" : "Create"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      }
+      ReactDOM.render(<App />, document.getElementById("root"));
+    </script>
+  </body>
+</html>

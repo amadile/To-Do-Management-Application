@@ -1,0 +1,105 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e4]:
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - heading "📝 To-Do Pro" [level=1] [ref=e7]
+      - generic [ref=e8]:
+        - button "🌙" [ref=e9] [cursor=pointer]
+        - button "📥" [ref=e10] [cursor=pointer]
+        - button "📤" [ref=e11] [cursor=pointer]
+        - button "+ New" [ref=e12] [cursor=pointer]
+    - generic [ref=e13]:
+      - generic [ref=e14]:
+        - generic [ref=e15]: Status
+        - combobox [ref=e16]:
+          - option "All" [selected]
+          - option "Todo"
+          - option "Done"
+      - generic [ref=e17]:
+        - generic [ref=e18]: Priority
+        - combobox [ref=e19]:
+          - option "All" [selected]
+          - option "High"
+          - option "Medium"
+          - option "Low"
+      - generic [ref=e20]:
+        - generic [ref=e21]: Category
+        - combobox [ref=e22]:
+          - option "All" [selected]
+          - option "Personal"
+          - option "Work"
+      - generic [ref=e23]:
+        - generic [ref=e24]: Sort
+        - combobox [ref=e25]:
+          - option "Position" [selected]
+          - option "Title"
+          - option "Due Date"
+          - option "Priority"
+      - generic [ref=e26]:
+        - generic [ref=e27]: Search
+        - textbox "Search tasks..." [ref=e28]
+  - generic [ref=e29]:
+    - generic [ref=e31]:
+      - generic [ref=e32]:
+        - generic [ref=e33]:
+          - heading "T1" [level=3] [ref=e34]
+          - generic [ref=e35]: medium
+          - generic [ref=e36]: Work
+        - generic [ref=e38]: "Created: 10/13/2025"
+      - generic [ref=e39]:
+        - button "✓" [ref=e40] [cursor=pointer]
+        - button "✎" [ref=e41] [cursor=pointer]
+        - button "🗑" [ref=e42] [cursor=pointer]
+    - generic [ref=e44]:
+      - generic [ref=e45]:
+        - generic [ref=e46]:
+          - heading "T2" [level=3] [ref=e47]
+          - generic [ref=e48]: medium
+          - generic [ref=e49]: Personal
+        - generic [ref=e51]: "Created: 10/13/2025"
+      - generic [ref=e52]:
+        - button "✓" [ref=e53] [cursor=pointer]
+        - button "✎" [ref=e54] [cursor=pointer]
+        - button "🗑" [ref=e55] [cursor=pointer]
+    - generic [ref=e57]:
+      - generic [ref=e58]:
+        - generic [ref=e59]:
+          - heading "T3" [level=3] [ref=e60]
+          - generic [ref=e61]: medium
+          - generic [ref=e62]: Work
+        - generic [ref=e64]: "Created: 10/13/2025"
+      - generic [ref=e65]:
+        - button "✓" [ref=e66] [cursor=pointer]
+        - button "✎" [ref=e67] [cursor=pointer]
+        - button "🗑" [ref=e68] [cursor=pointer]
+  - generic [ref=e70]:
+    - generic [ref=e71]:
+      - heading "Create Task" [level=2] [ref=e72]
+      - button "×" [ref=e73] [cursor=pointer]
+    - generic [ref=e74]:
+      - generic [ref=e75]:
+        - generic [ref=e76]: Title *
+        - textbox "Title *" [active] [ref=e77]: Task to Delete
+      - generic [ref=e78]:
+        - generic [ref=e79]: Description
+        - textbox "Description" [ref=e80]
+      - generic [ref=e81]:
+        - generic [ref=e82]:
+          - generic [ref=e83]: Priority
+          - combobox "Priority" [ref=e84]:
+            - option "Low"
+            - option "Medium" [selected]
+            - option "High"
+        - generic [ref=e85]:
+          - generic [ref=e86]: Category
+          - textbox "Category" [ref=e87]:
+            - /placeholder: e.g. Work
+        - generic [ref=e88]:
+          - generic [ref=e89]: Due Date
+          - textbox "Due Date" [ref=e90]
+      - generic [ref=e91]:
+        - button "Cancel" [ref=e92] [cursor=pointer]
+        - button "Create" [ref=e93] [cursor=pointer]
+```

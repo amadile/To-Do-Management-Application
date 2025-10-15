@@ -1,0 +1,21 @@
+{
+  "name": "todo-frontend",
+  "version": "1.0.0",
+  "description": "Frontend tests for To-Do Management Application",
+  "scripts": {
+    "dev": "npx http-server -p 3000",
+    "test": "npx playwright test",
+    "test:headed": "npx playwright test --headed"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.40.0",
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0"
+  },
+  "jest": {
+    "testEnvironment": "jsdom",
+    "setupFilesAfterEnv": [
+      "<rootDir>/jest.setup.js"
+    ]
+  }
+}
